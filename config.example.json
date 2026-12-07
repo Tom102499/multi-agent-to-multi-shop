@@ -1,0 +1,154 @@
+{
+  "projectName": "Multi-Agent to Multi-Shop",
+  "timezone": "UTC",
+  "dataCutoff": "2026-12-07 08:00 UTC",
+  "architecture": {
+    "commerceWorkflowStages": [
+      "Stage 1: Product Selection & Demand Validation (Grok X & Review Plugins)",
+      "Stage 2: Storefront Setup, Compliance & Launch (Channel-Specific Fulfillment -> Human Sourcing -> Live QA)",
+      "Stage 3: Traffic, Paid Ads & Creative Production (Paid Ads + Organic Traffic + Short-Form Video & Paid Landing Pages)",
+      "Stage 4: Ops Review, 3-Gate Verification & Cross-Vendor Final Audit (17:30)"
+    ],
+    "controlPlaneRoles": [
+      "Selection Scouting Bot Plugins (Stage 1)",
+      "Orchestrator (Antigravity · Stages 1-4)",
+      "Dual-Track Execution (Codex Store/Ops + Ad Creative & Landing-Page Track)",
+      "Cross-Vendor Final Audit (Claude Opus · 17:30)"
+    ],
+    "shopScalingModel": "N shops via pluggable store mode plugins"
+  },
+  "scheduler": {
+    "singleSchedulerOwner": "local-orchestrator",
+    "nightlyProposalsOnly": true,
+    "morningApprovalTime": "08:15",
+    "crossVendorAuditTime": "17:30",
+    "optionalPlugins": [
+      "Huginn (optional feed connector)",
+      "OpenRefine (optional batch data cleaning)",
+      "Listmonk (optional newsletter/email delivery)",
+      "Node-RED (optional webhook adapter)"
+    ],
+    "scheduledJobs": [
+      {
+        "jobId": "morning-0815-brief",
+        "mode": "AUTO",
+        "burnInCompletedRuns": 7,
+        "requiredBurnInRuns": 3,
+        "humanApproved": true
+      },
+      {
+        "jobId": "nightly-proposal-digest",
+        "mode": "DRAFT",
+        "burnInCompletedRuns": 1,
+        "requiredBurnInRuns": 3,
+        "humanApproved": false
+      }
+    ]
+  },
+  "guardrails": {
+    "maxFixRoundsBeforeHuman": 3,
+    "gateMode": "OBSERVE",
+    "leakToRuleMinIncidents": 2,
+    "maxReportAgeDays": 3,
+    "protectedVerifierPaths": [
+      "core/guardrails.py",
+      "tests/",
+      "REVIEW.md"
+    ],
+    "stopLossMaxCostUsd": 30.0,
+    "stopLossMaxClicksNoOrders": 40,
+    "renewalAlertDaysBeforeEnd": 1,
+    "renewalExtendDays": 4,
+    "forbiddenCompetitorTerms": [
+      "CompetitorBrandA",
+      "CompetitorBrandB"
+    ]
+  },
+  "storeModePlugins": [
+    {
+      "id": "shop-a",
+      "mode": "marketplace-in-stock",
+      "label": "Shop A (Marketplace In-Stock Mode)",
+      "url": "https://shop-a.example",
+      "currency": "USD",
+      "timezone": "America/Los_Angeles",
+      "dataCutoff": "2026-12-07 08:00 UTC",
+      "storeOrders": 3,
+      "fulfillmentPolicy": "in-stock-only"
+    },
+    {
+      "id": "shop-b",
+      "mode": "brand-d2c",
+      "label": "Shop B (Brand D2C Mode)",
+      "url": "https://shop-b.example",
+      "currency": "USD",
+      "timezone": "America/Los_Angeles",
+      "dataCutoff": "2026-12-07 08:00 UTC",
+      "storeOrders": 0,
+      "fulfillmentPolicy": "direct-fulfillment"
+    },
+    {
+      "id": "shop-c",
+      "mode": "multi-variant-store",
+      "label": "Shop C (Multi-Variant Store Mode)",
+      "url": "https://shop-c.example",
+      "currency": "USD",
+      "timezone": "America/Los_Angeles",
+      "dataCutoff": "2026-12-07 08:00 UTC",
+      "storeOrders": 0,
+      "fulfillmentPolicy": "standard-fulfillment"
+    }
+  ],
+  "evalMetrics": {
+    "verifiedShipped": 8,
+    "unverifiedDrafts": 3,
+    "rollbacks": 0,
+    "observeWouldBlock": 1,
+    "observeFalsePositives": 0
+  },
+  "pendingL2Proposals": [
+    {
+      "category": "CREATIVE_RELEASE",
+      "title": "ShopB_ShortVideo_HookA_v1_review",
+      "action": "Review 6-frame contact sheet & matched paid landing page before live launch."
+    }
+  ],
+  "sampleCampaigns": [
+    {
+      "campaignId": "demo-camp-01",
+      "name": "ShopA_Core_LongTail_Phrase",
+      "storeId": "shop-a",
+      "state": "ENABLED",
+      "dailyBudgetUsd": 4.5,
+      "endDate": "2026-12-08",
+      "costUsd": 2.4,
+      "clicks": 2,
+      "orders": 1,
+      "salesUsd": 24.0
+    },
+    {
+      "campaignId": "demo-camp-02",
+      "name": "ShopA_Broad_Test",
+      "storeId": "shop-a",
+      "state": "ENABLED",
+      "dailyBudgetUsd": 10.0,
+      "endDate": "2026-12-10",
+      "costUsd": 32.5,
+      "clicks": 44,
+      "orders": 0,
+      "salesUsd": 0.0
+    },
+    {
+      "campaignId": "demo-camp-03",
+      "name": "ShopB_Paused_Experiment",
+      "storeId": "shop-b",
+      "state": "PAUSED",
+      "dailyBudgetUsd": 15.0,
+      "endDate": "2026-12-20",
+      "costUsd": 0.0,
+      "clicks": 0,
+      "orders": 0,
+      "salesUsd": 0.0
+    }
+  ]
+}

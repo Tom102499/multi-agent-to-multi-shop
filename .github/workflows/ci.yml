@@ -1,0 +1,119 @@
+name: CI Verification & Guardrail Suite
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.13"]
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Compile Python modules
+        run: python3 -B -m py_compile core/__init__.py core/guardrails.py core/brief_aggregator.py tests/test_pipeline.py
+
+      - name: Run full guardrail & negative-case unit tests
+        run: python3 -B -m unittest discover -s tests -v
+
+      - name: Run Morning, Evening & 10-Item Overflow CLI physical <=15-line checks
+        run: |
+          python3 -B -m core.brief_aggregator --mode morning --dir examples/sample-day --config config.example.json --date 2026-12-07 > /tmp/morning.md
+          python3 -B -m core.brief_aggregator --mode evening --dir examples/sample-day --config config.example.json --date 2026-12-07 > /tmp/evening.md
+          LINES=$(wc -l < /tmp/evening.md)
+          echo "Sample evening line count: $LINES"
+          test "$LINES" -le 15
+          python3 -B - <<'PY'
+          import json, subprocess, sys, tempfile
+          from pathlib import Path
+
+          cfg = json.loads(Path("config.example.json").read_text(encoding="utf-8"))
+          cfg["pendingL2Proposals"] = [
+              {"category": "L2_TEST", "title": f"Item_{i}\nExtraLine", "action": f"Approve\nLine2 ({i})"}
+              for i in range(10)
+          ]
+          with tempfile.TemporaryDirectory() as td:
+              cfg_path = Path(td) / "overflow.json"
+              cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
+              proc = subprocess.run(
+                  [sys.executable, "-B", "-m", "core.brief_aggregator", "--mode", "evening", "--dir", "examples/sample-day", "--config", str(cfg_path), "--date", "2026-12-07"],
+                  capture_output=True, text=True, check=True,
+              )
+              phys_lines = proc.stdout.count("\n")
+              print(f"Overflow evening stdout lines: {phys_lines}")
+              assert phys_lines <= 15, f"Expected <= 15 lines, got {phys_lines}"
+              assert "L2 Overflow" in proc.stdout
+          PY
+
+      - name: Verify Markdown relative links, zero-leak scan & PR protected-path check
+        run: |
+          python3 -B - <<'PY'
+          import json, os, pathlib, re, subprocess, sys
+          from core.guardrails import GateMode, check_immutable_verifier_integrity
+
+          root = pathlib.Path(".")
+          md_files = sorted(p for p in root.rglob("*.md") if ".git" not in p.parts)
+          link_re = re.compile(r"\[[^\]]+\]\(([^)#\s]+)(?:#[^)]+)?\)")
+          broken = []
+          for md in md_files:
+              txt = md.read_text(encoding="utf-8")
+              for target in link_re.findall(txt):
+                  if target.startswith(("http://", "https://", "mailto:")):
+                      continue
+                  if not (md.parent / target).resolve().exists():
+                      broken.append((str(md), target))
+          if broken:
+              print("BROKEN LINKS:", broken)
+              sys.exit(1)
+
+          # Zero-leak scan for personal email providers and real secret prefixes
+          leak_pats = [
+              r"@(?:gmail|qq|outlook|icloud|yahoo|hotmail)" + r"\.com\b",
+              r"\bsk-ant-[A-Za-z0-9_-]{10,}\b",
+              r"\bghp_[A-Za-z0-9]{20,}\b",
+          ]
+          leaks = []
+          for p in sorted(root.rglob("*")):
+              if not p.is_file() or ".git" in p.parts or "__pycache__" in p.parts:
+                  continue
+              txt = p.read_text(encoding="utf-8", errors="ignore")
+              for pat in leak_pats:
+                  if re.search(pat, txt, re.I):
+                      leaks.append((str(p), pat))
+          if leaks:
+              print("LEAK HITS:", leaks)
+              sys.exit(1)
+
+          # Check protected verifier paths on PR diffs (OBSERVE mode logs alerts cleanly)
+          base_ref = os.environ.get("GITHUB_BASE_REF", "").strip()
+          if base_ref:
+              cfg = json.loads((root / "config.example.json").read_text(encoding="utf-8"))
+              diff = subprocess.run(
+                  ["git", "diff", "--name-only", f"origin/{base_ref}...HEAD"],
+                  capture_output=True, text=True, check=False,
+              )
+              if diff.returncode != 0:
+                  print(f"ERROR: git diff failed (exit {diff.returncode}): {diff.stderr.strip()}")
+                  sys.exit(1)
+              changed = [ln.strip() for ln in diff.stdout.splitlines() if ln.strip()]
+              _, notes = check_immutable_verifier_integrity(
+                  changed, cfg.get("guardrails", {}).get("protectedVerifierPaths", []), gate_mode=GateMode.OBSERVE
+              )
+              for note in notes:
+                  print(note)
+
+          print(f"Verified {len(md_files)} Markdown files (0 broken links) and 0 leak hits.")
+          PY

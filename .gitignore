@@ -1,0 +1,21 @@
+# Secrets & local configs (NEVER commit)
+.env
+.env.*
+*.pem
+*.key
+secrets/
+config.local.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# OS & generated outputs
+.DS_Store
+*.log
+*.sqlite
+*.db
+output/
